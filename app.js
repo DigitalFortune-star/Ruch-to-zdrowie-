@@ -34,10 +34,18 @@ function needsRecovery() {
 const clock = seconds => `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,'0')}`;
 const canvas = (id,animate=false) => `<canvas width="460" height="300" data-move="${id}" ${animate?'data-animate':''} aria-hidden="true"></canvas>`;
 const dose = item => item.timed ? `${item.amount} sek.` : `${item.amount} powt.`;
-const stopSpeech = () => window.speechSynthesis?.cancel();
+const stopSpeech = () => {
+  if (window.WorkoutAndroid) window.WorkoutAndroid.stop();
+  else window.speechSynthesis?.cancel();
+};
 
 function speech(message,kind='voice') {
-  if (!data.audio[kind] || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  if (!data.audio[kind]) return;
+  if (window.WorkoutAndroid) {
+    window.WorkoutAndroid.speak(message);
+    return;
+  }
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
   const utterance = new SpeechSynthesisUtterance(message);
   utterance.lang='pl-PL';
   utterance.rate=1.1;
