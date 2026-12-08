@@ -6,7 +6,7 @@ const storageKey = 'zacznij-trening-v1';
 const defaults = {age:'',height:'',weight:'',goal:'kondycja',level:'prosty',moves:groups.map(([,id])=>id),equipment:[]};
 let saved;
 try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
-const data = {profile:null,history:[],audio:{voice:true,beeps:true,coach:true},...saved};
+const data = {theme:'system',profile:null,history:[],audio:{voice:true,beeps:true,coach:true},...saved};
 let session = null;
 let audioContext;
 let todayOverride = false;
@@ -19,6 +19,32 @@ const save = () => {
     storageFailed = true;
   }
 };
+const themes = {
+  system:{name:'Jak w telefonie',description:'Dopasowuje się do ustawień urządzenia.'},
+  sage:{name:'Pastelowa szałwia',description:'Jasna zieleń i kremowe tło.'},
+  lavender:{name:'Pastelowa lawenda',description:'Miękki fiolet i jasne tło.'},
+  dark:{name:'Ciemny las',description:'Ciemna zieleń i jasny tekst.'},
+};
+const systemColors = matchMedia('(prefers-color-scheme: dark)');
+
+function systemIsDark() {
+  return window.WorkoutAndroid?.systemIsDark?.() ?? systemColors.matches;
+}
+
+function applyTheme() {
+  const selected = Object.prototype.hasOwnProperty.call(themes,data.theme) ? data.theme : 'system';
+  const theme = selected==='system' ? (systemIsDark()?'dark':'sage') : selected;
+  document.documentElement.dataset.theme = theme;
+  const background = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  document.querySelector('meta[name="theme-color"]').content = background;
+  window.WorkoutAndroid?.setChrome?.(background,theme==='dark');
+}
+
+if (systemColors.addEventListener) systemColors.addEventListener('change',applyTheme);
+else systemColors.addListener(applyTheme);
+window.addEventListener('workout-system-theme',applyTheme);
+applyTheme();
+
 const audioLabels = {voice:'Odliczanie głosowe',beeps:'Sygnały dźwiękowe',coach:'Motywacja głosowa'};
 const goals = {kondycja:'Lepsza kondycja',sila:'Więcej siły',sylwetka:'Poprawa sylwetki'};
 const dateKey = (date = new Date()) => [date.getFullYear(),date.getMonth()+1,date.getDate()].join('-');
@@ -140,6 +166,20 @@ function profile() {
   ${audioSettings()}<div class="meta"><button class="button" type="submit">Zapisz profil</button><p class="error" id="profile-error" role="alert"></p></div></form></div>`;
 }
 
+function settings() {
+  return `<div class="narrow"><div class="page-head"><h1>Ustawienia</h1></div>
+    <fieldset class="panel appearance"><legend>Wygląd</legend>
+      <p class="muted">Wybierz motyw kolorystyczny aplikacji.</p>
+      <div class="theme-grid">${Object.entries(themes).map(([id,theme])=>`
+        <label class="theme-option">
+          <input type="radio" name="theme" value="${id}" ${data.theme===id?'checked':''}>
+          <span class="theme-swatch" data-swatch="${id}" aria-hidden="true"></span>
+          <span><strong>${theme.name}</strong><small class="muted">${theme.description}</small></span>
+        </label>`).join('')}</div>
+      <p class="error" id="theme-error" role="status"></p>
+    </fieldset></div>`;
+}
+
 function history() {
   const formatDate=new Intl.DateTimeFormat('pl-PL',{dateStyle:'long'});
   const total=data.history.reduce((sum,entry)=>sum+entry.duration,0);
@@ -178,12 +218,12 @@ function workout() {
 
 function render() {
   const route=location.hash.slice(1);
-  const page=['historia','profil'].includes(route)?route:'dzisiaj';
+  const page=['historia','profil','ustawienia'].includes(route)?route:'dzisiaj';
   document.querySelectorAll('nav a').forEach(link=>{
     if(link.hash==='#'+page) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   });
-  app.innerHTML=session?workout():({dzisiaj:home,historia:history,profil:profile}[page])();
+  app.innerHTML=session?workout():({dzisiaj:home,historia:history,profil:profile,ustawienia:settings}[page])();
   paintFigures(app);
   showTime();
 }
@@ -344,6 +384,14 @@ document.addEventListener('click',event=>{
   }
 });
 document.addEventListener('change',event=>{
+  if (event.target.name==='theme' && Object.prototype.hasOwnProperty.call(themes,event.target.value)) {
+    data.theme=event.target.value;
+    applyTheme();
+    save();
+    document.querySelector('#theme-error').textContent=storageFailed
+      ? 'Przeglądarka zablokowała zapis. Motyw pozostanie aktywny do zamknięcia strony.' : '';
+    return;
+  }
   const key=event.target.dataset.audio;
   if(!key) return;
   data.audio[key]=event.target.checked;

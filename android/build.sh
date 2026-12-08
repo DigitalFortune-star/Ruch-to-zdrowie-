@@ -12,7 +12,7 @@ output=${1:-"$root/android/out/zacznij-trening.apk"}
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 mkdir -p "$temp/compiled" "$temp/classes" "$temp/dex" "$temp/assets" "$(dirname "$output")"
-cp "$root"/{app.js,exercises.js,index.html,hero.webp} "$temp/assets/"
+cp "$root"/{app.js,exercises.js,index.html,hero.webp,icon.png} "$temp/assets/"
 sed '/^@import url/d' "$root/style.css" > "$temp/assets/style.css"
 "$tools/aapt2" compile --dir "$root/android/res" -o "$temp/compiled"
 "$tools/aapt2" link -I "$platform" --manifest "$root/android/AndroidManifest.xml" \

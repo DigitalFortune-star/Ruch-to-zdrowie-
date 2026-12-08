@@ -1,11 +1,13 @@
 package com.digitalfortunestar.zacznijtrening;
 
 import android.app.Activity;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
+import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -21,6 +23,7 @@ import java.util.Locale;
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private WebView web;
+    private FrameLayout root;
     private TextToSpeech speech;
     private boolean speechReady;
 
@@ -56,10 +59,11 @@ public final class MainActivity extends Activity {
                         case "/app.js":
                         case "/exercises.js": mime = "text/javascript"; break;
                         case "/hero.webp": mime = "image/webp"; break;
+                        case "/icon.png": mime = "image/png"; break;
                         default: return empty();
                     }
                     try {
-                        return new WebResourceResponse(mime, file.endsWith(".webp") ? null : "UTF-8",
+                        return new WebResourceResponse(mime, mime.startsWith("image/") ? null : "UTF-8",
                                 getAssets().open(file.substring(1)));
                     } catch (IOException ignored) {
                         return empty();
@@ -69,8 +73,7 @@ public final class MainActivity extends Activity {
             }
         });
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(246, 247, 242));
+        root = new FrameLayout(this);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         if (Build.VERSION.SDK_INT >= 35) {
@@ -81,12 +84,39 @@ public final class MainActivity extends Activity {
                 view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard));
                 return insets;
             });
-            getWindow().getInsetsController().setSystemBarsAppearance(
-                    android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
-                    android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS);
         }
+        updateChrome(isSystemDark() ? Color.rgb(19, 28, 23) : Color.rgb(246, 247, 242), isSystemDark());
         web.setKeepScreenOn(true);
         web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    private boolean isSystemDark() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    @SuppressWarnings("deprecation")
+    private void updateChrome(int color, boolean dark) {
+        root.setBackgroundColor(color);
+        web.setBackgroundColor(color);
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController controller = getWindow().getInsetsController();
+            int flags = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if (controller != null) controller.setSystemBarsAppearance(dark ? 0 : flags, flags);
+        } else {
+            int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : flags);
+        }
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(color);
+            getWindow().setNavigationBarColor(color);
+        }
+    }
+
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        web.evaluateJavascript("window.dispatchEvent(new Event('workout-system-theme'))", null);
     }
 
     private static boolean local(Uri uri) {
@@ -99,6 +129,15 @@ public final class MainActivity extends Activity {
     }
 
     private final class Voice {
+        @JavascriptInterface public boolean systemIsDark() {
+            return isSystemDark();
+        }
+
+        @JavascriptInterface public void setChrome(String color, boolean dark) {
+            if (color == null || !color.matches("#[0-9a-fA-F]{6}")) return;
+            runOnUiThread(() -> updateChrome(Color.parseColor(color), dark));
+        }
+
         @JavascriptInterface public void speak(String text) {
             runOnUiThread(() -> {
                 if (speechReady && speech != null) speech.speak(text, TextToSpeech.QUEUE_ADD, null, "workout");
@@ -117,6 +156,7 @@ public final class MainActivity extends Activity {
         super.onPause();
     }
 
+    @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
         if (web.canGoBack()) web.goBack();
         else super.onBackPressed();
@@ -127,7 +167,7 @@ public final class MainActivity extends Activity {
             speech.shutdown();
             speech = null;
         }
-        ((FrameLayout) web.getParent()).removeView(web);
+        root.removeView(web);
         web.destroy();
         super.onDestroy();
     }
